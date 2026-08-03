@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.egg-info/
+dist/
+build/
+*.egg
+
+# Sanal ortam
+venv/
+.venv/
+env/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Uygulama dosyaları
+.env
+adverts.db
+ilan_takip.log
+
+# OS
+.DS_Store
+Thumbs.db
