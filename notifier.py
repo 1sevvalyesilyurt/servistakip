@@ -5,6 +5,7 @@ notifier.py — Telegram Bot API aracılığıyla bildirim gönderir.
 from datetime import datetime, timedelta, timezone
 from html import escape
 import logging
+import re
 from typing import Any
 
 import requests
@@ -103,6 +104,51 @@ def _format_routes_block(routes: list[dict[str, str]]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _format_phone(raw_phone: str) -> str:
+    """Telefon numarasını Telegram'da tek dokunuşla aranabilir (+90 ...) biçime getirir."""
+    cleaned = re.sub(r"[^\d+]", "", raw_phone or "")
+    if not cleaned:
+        return ""
+    digits = cleaned.lstrip("+")
+    if len(digits) == 11 and digits.startswith("0"):
+        digits = "90" + digits[1:]
+    elif len(digits) == 10 and digits[0] in ("2", "3", "4", "5", "8"):
+        digits = "90" + digits
+    if len(digits) == 12 and digits.startswith("90"):
+        return f"+90 {digits[2:5]} {digits[5:8]} {digits[8:10]} {digits[10:12]}"
+    return raw_phone.strip()
+
+
+def _format_extra_details(advert: dict[str, Any]) -> str:
+    """Araç kapasitesi, mesafe (km), çalışma günü ve telefon satırlarını oluşturur."""
+    lines: list[str] = []
+
+    meta_parts: list[str] = []
+    vehicle_size = str(advert.get("vehicle_size") or "").strip()
+    distance = str(advert.get("distance") or "").strip()
+    work_days = str(advert.get("work_days") or "").strip()
+
+    if vehicle_size:
+        meta_parts.append(f"🚐 <b>Araç:</b> {escape(vehicle_size)}")
+    if distance:
+        meta_parts.append(f"📏 <b>Mesafe:</b> {escape(distance)} km")
+    if work_days:
+        meta_parts.append(f"🗓️ <b>Gün:</b> {escape(work_days)} gün")
+    if meta_parts:
+        lines.append("  |  ".join(meta_parts))
+
+    phone = _format_phone(str(advert.get("phone") or ""))
+    if phone:
+        contact_name = str(advert.get("contact_name") or "").strip()
+        owner_name = str(advert.get("owner_name") or "").strip()
+        if contact_name and contact_name.lower() != owner_name.lower():
+            lines.append(f"📞 <b>Telefon:</b> {escape(phone)} ({escape(contact_name)})")
+        else:
+            lines.append(f"📞 <b>Telefon:</b> {escape(phone)}")
+
+    return ("\n".join(lines) + "\n") if lines else ""
+
+
 def send_telegram_notification(advert: dict[str, Any]) -> bool:
     """
     Tek bir ilan için Telegram bildirimi gönderir.
@@ -142,6 +188,7 @@ def send_telegram_notification(advert: dict[str, Any]) -> bool:
     link = escape(str(advert.get("link", "#") or "#"), quote=True)
 
     routes_block = _format_routes_block(advert.get("routes") or [])
+    extra_block = _format_extra_details(advert)
 
     message = (
         "🚚 <b>Yeni İlan Bulundu</b>\n\n"
@@ -149,6 +196,7 @@ def send_telegram_notification(advert: dict[str, Any]) -> bool:
         f"📂 <b>Kategori:</b> {category_label}\n"
         f"📍 <b>Konum:</b> {location}\n"
         f"{routes_block}"
+        f"{extra_block}"
         f"📅 <b>Tarih:</b> {date_str}\n"
         f"📝 <b>Açıklama:</b> {description}\n\n"
         f"🔗 <a href=\"{link}\">İlanı aç</a>"

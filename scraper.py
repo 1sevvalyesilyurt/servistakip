@@ -246,9 +246,40 @@ def parse_advert(raw: dict[str, Any], detail: dict[str, Any] | None = None) -> d
     # Detay bilgileri
     description = ""
     passenger_type = ""
+    vehicle_size = ""
+    phone = ""
+    contact_name = ""
+    distance = raw.get("distance")
+    work_days = raw.get("workDays")
+
     if detail:
         description = _strip_html(detail.get("description", ""))
-        passenger_type = detail.get("passengerTypes", "")
+        passenger_type = (detail.get("passengerTypes") or "").strip()
+        raw_size = str(detail.get("size") or "").strip()
+        if raw_size not in ("", "-", "0"):
+            vehicle_size = raw_size
+        if detail.get("distance") is not None:
+            distance = detail.get("distance")
+        if detail.get("workDays") is not None:
+            work_days = detail.get("workDays")
+        advert_owner = detail.get("advertOwner") or {}
+        if isinstance(advert_owner, dict):
+            phone = str(advert_owner.get("phoneNumber") or "").strip()
+            contact_name = str(advert_owner.get("fullName") or "").strip()
+
+    def _clean_positive_num(val: Any) -> str:
+        if val is None or val == "" or val == "-":
+            return ""
+        try:
+            num = float(val)
+            if num <= 0:
+                return ""
+            return str(int(num)) if num.is_integer() else str(num)
+        except (TypeError, ValueError):
+            return str(val).strip()
+
+    distance_str = _clean_positive_num(distance)
+    work_days_str = _clean_positive_num(work_days)
 
     # Başlık oluştur (API'de doğrudan "title" alanı yok; ownerName + kategori)
     owner = raw.get("ownerName", "")
@@ -272,5 +303,10 @@ def parse_advert(raw: dict[str, Any], detail: dict[str, Any] | None = None) -> d
         "passenger_type": passenger_type,
         "owner_name": owner,
         "routes": parsed_routes,
+        "vehicle_size": vehicle_size,
+        "distance": distance_str,
+        "work_days": work_days_str,
+        "phone": phone,
+        "contact_name": contact_name,
         "raw_json": json.dumps(raw, ensure_ascii=False),
     }
