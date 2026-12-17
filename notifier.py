@@ -16,11 +16,91 @@ logger = logging.getLogger(__name__)
 TELEGRAM_SEND_URL = "https://api.telegram.org/bot{token}/sendMessage"
 
 
-def _truncate(text: str, max_len: int = 300) -> str:
+def _truncate(text: str, max_len: int = 500) -> str:
     """Telegram mesaj uzunluğu sınırına uymak için metni kısaltır."""
     if len(text) <= max_len:
         return text
     return text[: max_len - 3] + "..."
+
+
+def _format_point(city: str, district: str, neighbourhood: str, include_city: bool) -> str:
+    """Tek bir başlangıç veya bitiş noktasını okunaklı formata çevirir."""
+    parts: list[str] = []
+    if include_city and city:
+        parts.append(city)
+    if district and neighbourhood and neighbourhood.lower() != district.lower():
+        parts.append(f"{district} ({neighbourhood})")
+    elif district:
+        parts.append(district)
+    elif neighbourhood:
+        parts.append(neighbourhood)
+    elif city and not parts:
+        parts.append(city)
+    return ", ".join(parts) or "—"
+
+
+def _format_routes_block(routes: list[dict[str, str]]) -> str:
+    """Güzergah (nereden → nereye) ve saat aralığı satırlarını oluşturur."""
+    if not routes:
+        return ""
+
+    if len(routes) == 1:
+        r = routes[0]
+        diff_cities = bool(
+            r.get("start_city")
+            and r.get("end_city")
+            and r.get("start_city") != r.get("end_city")
+        )
+        start_pt = _format_point(
+            r.get("start_city", ""),
+            r.get("start_district", ""),
+            r.get("start_neighbourhood", ""),
+            include_city=diff_cities,
+        )
+        end_pt = _format_point(
+            r.get("end_city", ""),
+            r.get("end_district", ""),
+            r.get("end_neighbourhood", ""),
+            include_city=diff_cities,
+        )
+        st = r.get("start_time", "")
+        et = r.get("end_time", "")
+        time_range = f"{st} - {et}" if (st and et) else (st or et)
+
+        lines = [f"🛣️ <b>Güzergah:</b> {escape(start_pt)} → {escape(end_pt)}"]
+        if time_range:
+            lines.append(f"⏰ <b>Saat:</b> {escape(time_range)}")
+        return "\n".join(lines) + "\n"
+
+    lines = ["🛣️ <b>Güzergah &amp; Saatler:</b>"]
+    for r in routes:
+        diff_cities = bool(
+            r.get("start_city")
+            and r.get("end_city")
+            and r.get("start_city") != r.get("end_city")
+        )
+        start_pt = _format_point(
+            r.get("start_city", ""),
+            r.get("start_district", ""),
+            r.get("start_neighbourhood", ""),
+            include_city=diff_cities,
+        )
+        end_pt = _format_point(
+            r.get("end_city", ""),
+            r.get("end_district", ""),
+            r.get("end_neighbourhood", ""),
+            include_city=diff_cities,
+        )
+        st = r.get("start_time", "")
+        et = r.get("end_time", "")
+        time_range = f"{st} - {et}" if (st and et) else (st or et)
+
+        route_str = f"{escape(start_pt)} → {escape(end_pt)}"
+        if time_range:
+            lines.append(f"  • <b>{escape(time_range)}</b> | {route_str}")
+        else:
+            lines.append(f"  • {route_str}")
+    return "\n".join(lines) + "\n"
 
 
 def send_telegram_notification(advert: dict[str, Any]) -> bool:
@@ -61,11 +141,14 @@ def send_telegram_notification(advert: dict[str, Any]) -> bool:
     description = escape(description)
     link = escape(str(advert.get("link", "#") or "#"), quote=True)
 
+    routes_block = _format_routes_block(advert.get("routes") or [])
+
     message = (
         "🚚 <b>Yeni İlan Bulundu</b>\n\n"
         f"📌 <b>Başlık:</b> {title}\n"
         f"📂 <b>Kategori:</b> {category_label}\n"
         f"📍 <b>Konum:</b> {location}\n"
+        f"{routes_block}"
         f"📅 <b>Tarih:</b> {date_str}\n"
         f"📝 <b>Açıklama:</b> {description}\n\n"
         f"🔗 <a href=\"{link}\">İlanı aç</a>"

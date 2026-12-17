@@ -202,15 +202,21 @@ def parse_advert(raw: dict[str, Any], detail: dict[str, Any] | None = None) -> d
     advert_type = raw.get("type", "")
     advert_id = raw.get("id", "")
 
-    # Rotalardan şehir/ilçe bilgisini çıkar
-    routes = raw.get("routes", [])
+    # Rotalardan şehir/ilçe ve güzergah/saat bilgisini çıkar
+    routes = (detail or {}).get("routes") or raw.get("routes") or []
     cities: list[str] = []
     districts: list[str] = []
+    parsed_routes: list[dict[str, str]] = []
     for r in routes:
-        sc = r.get("startCity", "")
-        sd = r.get("startDistrict", "")
-        ec = r.get("endCity", "")
-        ed = r.get("endDistrict", "")
+        sc = (r.get("startCity") or "").strip()
+        sd = (r.get("startDistrict") or "").strip()
+        sn = (r.get("startNeighbourhood") or "").strip()
+        ec = (r.get("endCity") or "").strip()
+        ed = (r.get("endDistrict") or "").strip()
+        en = (r.get("endNeighbourhood") or "").strip()
+        st = (r.get("startTime") or r.get("entryTime") or "").strip()
+        et = (r.get("endTime") or r.get("leaveTime") or "").strip()
+
         if sc and sc not in cities:
             cities.append(sc)
         if ec and ec not in cities:
@@ -219,6 +225,20 @@ def parse_advert(raw: dict[str, Any], detail: dict[str, Any] | None = None) -> d
             districts.append(sd)
         if ed and ed not in districts:
             districts.append(ed)
+
+        if any((sc, sd, sn, ec, ed, en, st, et)):
+            parsed_routes.append(
+                {
+                    "start_city": sc,
+                    "start_district": sd,
+                    "start_neighbourhood": sn,
+                    "end_city": ec,
+                    "end_district": ed,
+                    "end_neighbourhood": en,
+                    "start_time": st,
+                    "end_time": et,
+                }
+            )
 
     city_str = ", ".join(cities) if cities else ""
     district_str = ", ".join(districts) if districts else ""
@@ -251,5 +271,6 @@ def parse_advert(raw: dict[str, Any], detail: dict[str, Any] | None = None) -> d
         "link": link,
         "passenger_type": passenger_type,
         "owner_name": owner,
+        "routes": parsed_routes,
         "raw_json": json.dumps(raw, ensure_ascii=False),
     }
