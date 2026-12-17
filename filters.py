@@ -21,9 +21,9 @@ logger = logging.getLogger(__name__)
 def _normalize(text: str) -> str:
     """Türkçe karşılaştırma için normalize eder."""
     return (
-        text.lower()
-        .replace("İ", "i")
+        text.replace("İ", "i")
         .replace("I", "ı")
+        .lower()
         .strip()
     )
 
@@ -33,7 +33,7 @@ def matches_filters(advert: dict[str, Any]) -> bool:
     Filtreleri uygular; tüm koşulları sağlayan ilan için True döndürür.
     """
     # ── Şehir filtresi ────────────────────────────────────────────────
-    if FILTER_CITY:
+    if FILTER_CITY and FILTER_CITY.lower() != "all":
         city = _normalize(advert.get("city", ""))
         filter_city = _normalize(FILTER_CITY)
         # "İstanbul" araması "İstanbul (Avrupa)" ve "İstanbul (Anadolu)"yu eşlesin

@@ -2,6 +2,8 @@
 notifier.py — Telegram Bot API aracılığıyla bildirim gönderir.
 """
 
+from datetime import datetime, timedelta, timezone
+from html import escape
 import logging
 from typing import Any
 
@@ -41,21 +43,32 @@ def send_telegram_notification(advert: dict[str, Any]) -> bool:
         location_parts.append(advert["district"])
     location = " / ".join(location_parts) or "—"
 
-    # Tarih formatla
+    # Tarih formatla (UTC -> Türkiye saati UTC+3)
     raw_date = advert.get("advert_date", "")
+    date_str = raw_date or "—"
     if raw_date and "T" in raw_date:
-        date_str = raw_date.replace("T", " ").split(".")[0]
-    else:
-        date_str = raw_date or "—"
+        try:
+            dt = datetime.fromisoformat(raw_date.replace("Z", "+00:00"))
+            tr_tz = timezone(timedelta(hours=3))
+            date_str = dt.astimezone(tr_tz).strftime("%d.%m.%Y %H:%M")
+        except ValueError:
+            date_str = raw_date.replace("T", " ").split(".")[0]
+
+    title = escape(str(advert.get("title", "—") or "—"))
+    category_label = escape(str(advert.get("category_label", advert.get("category", "—")) or "—"))
+    location = escape(location)
+    date_str = escape(date_str)
+    description = escape(description)
+    link = escape(str(advert.get("link", "#") or "#"), quote=True)
 
     message = (
         "🚚 <b>Yeni İlan Bulundu</b>\n\n"
-        f"📌 <b>Başlık:</b> {advert.get('title', '—')}\n"
-        f"📂 <b>Kategori:</b> {advert.get('category_label', advert.get('category', '—'))}\n"
+        f"📌 <b>Başlık:</b> {title}\n"
+        f"📂 <b>Kategori:</b> {category_label}\n"
         f"📍 <b>Konum:</b> {location}\n"
         f"📅 <b>Tarih:</b> {date_str}\n"
         f"📝 <b>Açıklama:</b> {description}\n\n"
-        f"🔗 <a href=\"{advert.get('link', '#')}\">İlanı aç</a>"
+        f"🔗 <a href=\"{link}\">İlanı aç</a>"
     )
 
     url = TELEGRAM_SEND_URL.format(token=TELEGRAM_BOT_TOKEN)

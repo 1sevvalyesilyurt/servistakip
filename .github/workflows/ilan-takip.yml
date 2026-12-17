@@ -1,0 +1,80 @@
+name: İlan Takip Botu
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Private repo ücretsiz kotasına (2.000 dk/ay) sığacak şekilde:
+    # - Gündüz (TR 07:00–23:59 / UTC 04:00–20:59): her 20 dakikada bir
+    # - Gece (TR 00:00–06:59 / UTC 21:00–03:59): saatte bir
+    # Repoyu Public yaparsanız bu iki satırı silip "*/10 * * * *" (veya "*/5 * * * *") yazabilirsiniz.
+    - cron: "*/20 4-20 * * *"
+    - cron: "0 0-3,21-23 * * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ilan-takip-bot
+  cancel-in-progress: false
+
+jobs:
+  check-adverts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Kodu indir
+        uses: actions/checkout@v4
+
+      - name: Python kur
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Bağımlılıkları yükle
+        run: pip install -r requirements.txt
+
+      - name: Veritabanı durumunu geri yükle (bot-state)
+        run: |
+          if git ls-remote --exit-code --heads origin bot-state >/dev/null 2>&1; then
+            git fetch --depth=1 origin bot-state
+            git worktree add -B bot-state state FETCH_HEAD
+          else
+            git worktree add --detach state
+            (cd state && git checkout --orphan bot-state && git rm -rf . >/dev/null 2>&1 || true)
+          fi
+
+      - name: İlanları kontrol et
+        id: run_bot
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          DATABASE_PATH: state/adverts.db
+          FILTER_CATEGORY: ${{ vars.FILTER_CATEGORY || 'ivaa' }}
+          FILTER_TYPE: ${{ vars.FILTER_TYPE || 'all' }}
+          FILTER_CITY: ${{ vars.FILTER_CITY || 'İstanbul (Avrupa)' }}
+          FILTER_DISTRICTS: ${{ vars.FILTER_DISTRICTS || '' }}
+          FILTER_TITLE_KEYWORDS: ${{ vars.FILTER_TITLE_KEYWORDS || '' }}
+          FILTER_DESC_KEYWORDS: ${{ vars.FILTER_DESC_KEYWORDS || '' }}
+          FILTER_EXCLUDE_KEYWORDS: ${{ vars.FILTER_EXCLUDE_KEYWORDS || '' }}
+        run: python main.py --once
+
+      - name: Veritabanı durumunu kaydet (bot-state)
+        if: steps.run_bot.outputs.db_updated == 'true'
+        run: |
+          cd state
+          rm -f adverts.db-wal adverts.db-shm
+          if [ -f adverts.db ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add adverts.db
+            if ! git diff --cached --quiet; then
+              if git rev-parse --verify HEAD >/dev/null 2>&1; then
+                git commit --amend -m "Update advert state"
+              else
+                git commit -m "Initial advert state"
+              fi
+              git push --force origin bot-state
+            fi
+          fi

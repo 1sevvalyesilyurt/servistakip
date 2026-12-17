@@ -22,7 +22,14 @@ env/
 # Uygulama dosyaları
 .env
 adverts.db
+adverts.db-wal
+adverts.db-shm
 ilan_takip.log
+state/
+
+# Güvenlik (SSH / özel anahtarlar)
+*.key
+*.pem
 
 # OS
 .DS_Store

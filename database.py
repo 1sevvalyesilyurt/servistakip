@@ -7,6 +7,7 @@ daha önce görülmüş ilanların kontrol edilmesi.
 import sqlite3
 import logging
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Optional
 
 from config import DATABASE_PATH
@@ -39,10 +40,24 @@ CREATE INDEX IF NOT EXISTS idx_adverts_notified ON adverts(notified);
 
 def get_connection() -> sqlite3.Connection:
     """Thread-safe bağlantı oluşturur."""
+    db_path = Path(DATABASE_PATH)
+    if db_path.parent and str(db_path.parent) not in ("", "."):
+        db_path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DATABASE_PATH, timeout=10)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL;")
     return conn
+
+
+def finalize_db() -> None:
+    """WAL dosyasını ana veritabanına yazar ve tek dosya haline getirir."""
+    conn = get_connection()
+    try:
+        conn.execute("PRAGMA wal_checkpoint(TRUNCATE);")
+        conn.execute("PRAGMA journal_mode=DELETE;")
+        conn.commit()
+    finally:
+        conn.close()
 
 
 def init_db() -> None:
