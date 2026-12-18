@@ -19,7 +19,7 @@ from config import (
     FILTER_CITY,
     FILTER_TYPE,
     TELEGRAM_BOT_TOKEN,
-    TELEGRAM_CHAT_ID,
+    TELEGRAM_CHAT_IDS,
 )
 from database import (
     init_db,
@@ -151,7 +151,7 @@ def run_once() -> None:
     )
     logger.info("=" * 60)
 
-    if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
+    if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_IDS:
         logger.error(
             "❌ TELEGRAM_BOT_TOKEN veya TELEGRAM_CHAT_ID tanımlı değil! "
             "GitHub Secrets ayarlarını kontrol edin."

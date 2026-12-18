@@ -10,7 +10,7 @@ from typing import Any
 
 import requests
 
-from config import TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, REQUEST_TIMEOUT
+from config import TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_IDS, REQUEST_TIMEOUT
 
 logger = logging.getLogger(__name__)
 
@@ -151,10 +151,10 @@ def _format_extra_details(advert: dict[str, Any]) -> str:
 
 def send_telegram_notification(advert: dict[str, Any]) -> bool:
     """
-    Tek bir ilan için Telegram bildirimi gönderir.
-    Başarılıysa True, hata olursa False döndürür.
+    Tek bir ilan için tanımlı tüm Telegram alıcılarına bildirim gönderir.
+    En az bir alıcıya başarıyla giderse True, aksi halde False döndürür.
     """
-    if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
+    if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_IDS:
         logger.warning(
             "Telegram token veya chat ID tanımlı değil — bildirim gönderilemiyor"
         )
@@ -203,36 +203,40 @@ def send_telegram_notification(advert: dict[str, Any]) -> bool:
     )
 
     url = TELEGRAM_SEND_URL.format(token=TELEGRAM_BOT_TOKEN)
-    payload = {
-        "chat_id": TELEGRAM_CHAT_ID,
-        "text": message,
-        "parse_mode": "HTML",
-        "disable_web_page_preview": True,
-    }
+    any_success = False
 
-    try:
-        resp = requests.post(url, json=payload, timeout=REQUEST_TIMEOUT)
-        if resp.status_code == 200 and resp.json().get("ok"):
-            logger.info(
-                "Telegram bildirimi gönderildi: %s", advert.get("id", "?")
-            )
-            return True
-        else:
-            logger.warning(
-                "Telegram API hatası (%d): %s",
-                resp.status_code,
-                resp.text[:200],
-            )
-            return False
+    for chat_id in TELEGRAM_CHAT_IDS:
+        payload = {
+            "chat_id": chat_id,
+            "text": message,
+            "parse_mode": "HTML",
+            "disable_web_page_preview": True,
+        }
+        try:
+            resp = requests.post(url, json=payload, timeout=REQUEST_TIMEOUT)
+            if resp.status_code == 200 and resp.json().get("ok"):
+                logger.info(
+                    "Telegram bildirimi gönderildi: %s → chat_id=%s",
+                    advert.get("id", "?"),
+                    chat_id,
+                )
+                any_success = True
+            else:
+                logger.warning(
+                    "Telegram API hatası (chat_id=%s, %d): %s",
+                    chat_id,
+                    resp.status_code,
+                    resp.text[:200],
+                )
+        except requests.exceptions.RequestException as exc:
+            logger.error("Telegram isteği başarısız (chat_id=%s): %s", chat_id, exc)
 
-    except requests.exceptions.RequestException as exc:
-        logger.error("Telegram isteği başarısız: %s", exc)
-        return False
+    return any_success
 
 
 def send_startup_message(advert_count: int) -> None:
-    """Uygulama başlatıldığında bilgilendirme mesajı gönderir."""
-    if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
+    """Uygulama başlatıldığında tanımlı tüm alıcılara bilgilendirme mesajı gönderir."""
+    if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_IDS:
         return
 
     message = (
@@ -242,17 +246,21 @@ def send_startup_message(advert_count: int) -> None:
     )
 
     url = TELEGRAM_SEND_URL.format(token=TELEGRAM_BOT_TOKEN)
-    payload = {
-        "chat_id": TELEGRAM_CHAT_ID,
-        "text": message,
-        "parse_mode": "HTML",
-    }
-
-    try:
-        resp = requests.post(url, json=payload, timeout=REQUEST_TIMEOUT)
-        if resp.status_code == 200 and resp.json().get("ok"):
-            logger.info("Başlangıç bildirimi gönderildi")
-        else:
-            logger.warning("Başlangıç bildirimi gönderilemedi: %s", resp.text[:200])
-    except requests.exceptions.RequestException as exc:
-        logger.error("Başlangıç bildirimi hatası: %s", exc)
+    for chat_id in TELEGRAM_CHAT_IDS:
+        payload = {
+            "chat_id": chat_id,
+            "text": message,
+            "parse_mode": "HTML",
+        }
+        try:
+            resp = requests.post(url, json=payload, timeout=REQUEST_TIMEOUT)
+            if resp.status_code == 200 and resp.json().get("ok"):
+                logger.info("Başlangıç bildirimi gönderildi (chat_id=%s)", chat_id)
+            else:
+                logger.warning(
+                    "Başlangıç bildirimi gönderilemedi (chat_id=%s): %s",
+                    chat_id,
+                    resp.text[:200],
+                )
+        except requests.exceptions.RequestException as exc:
+            logger.error("Başlangıç bildirimi hatası (chat_id=%s): %s", chat_id, exc)

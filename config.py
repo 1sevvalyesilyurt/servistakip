@@ -11,8 +11,15 @@ from dotenv import load_dotenv
 load_dotenv(Path(__file__).resolve().parent / ".env")
 
 # ── Telegram ──────────────────────────────────────────────────────────────
-TELEGRAM_BOT_TOKEN: str = os.getenv("TELEGRAM_BOT_TOKEN", "")
+TELEGRAM_BOT_TOKEN: str = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 TELEGRAM_CHAT_ID: str = os.getenv("TELEGRAM_CHAT_ID", "")
+TELEGRAM_CHAT_IDS: list[str] = list(
+    dict.fromkeys(
+        cid.strip()
+        for cid in TELEGRAM_CHAT_ID.replace(";", ",").replace("\n", ",").split(",")
+        if cid.strip()
+    )
+)
 
 # ── Kontrol aralığı (saniye) ──────────────────────────────────────────────
 CHECK_INTERVAL: int = int(os.getenv("CHECK_INTERVAL", "60"))
